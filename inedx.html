@@ -1,0 +1,767 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>4학년 수학: AI와 함께하는 마트 탈출</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Jua&family=Noto+Sans+KR:wght@400;700&display=swap');
+        
+        body {
+            font-family: 'Noto Sans KR', sans-serif;
+            background-color: #f0f9ff;
+            overscroll-behavior: none;
+        }
+        
+        .font-jua {
+            font-family: 'Jua', sans-serif;
+        }
+
+        .grid-cell {
+            transition: all 0.2s ease;
+        }
+
+        /* Game Piece Styles */
+        .piece {
+            transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
+            position: absolute;
+            border-radius: 12px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-size: 1.5rem;
+            cursor: pointer;
+            z-index: 10;
+            border: 3px solid transparent;
+        }
+
+        .piece.selected {
+            border-color: #fbbf24;
+            transform: scale(1.05);
+            z-index: 20;
+            box-shadow: 0 10px 15px rgba(0,0,0,0.2);
+        }
+
+        .target-piece {
+            background: linear-gradient(135deg, #ef4444 0%, #dc2626 100%);
+            color: white;
+        }
+
+        .obstacle-piece {
+            background: linear-gradient(135deg, #3b82f6 0%, #2563eb 100%);
+            color: white;
+        }
+        
+        .obstacle-piece.vertical {
+            background: linear-gradient(135deg, #10b981 0%, #059669 100%);
+        }
+
+        .obstacle-piece.box {
+            background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%);
+        }
+
+        /* Grid Background */
+        .game-board {
+            display: grid;
+            grid-template-columns: repeat(6, 1fr);
+            grid-template-rows: repeat(6, 1fr);
+            gap: 8px;
+            background-color: #e2e8f0;
+            padding: 8px;
+            border-radius: 16px;
+            position: relative;
+            width: 100%;
+            aspect-ratio: 1;
+            max-width: 500px;
+            margin: 0 auto;
+        }
+
+        .board-cell {
+            background-color: white;
+            border-radius: 8px;
+            width: 100%;
+            height: 100%;
+        }
+
+        .exit-marker {
+            position: absolute;
+            right: -25px;
+            top: 33.33%; /* 3rd row */
+            height: 16.66%;
+            width: 30px;
+            background-color: #ef4444;
+            border-radius: 0 8px 8px 0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: white;
+            font-weight: bold;
+            font-size: 0.8rem;
+            writing-mode: vertical-rl;
+            z-index: 5;
+        }
+
+        /* Controls */
+        .d-pad {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 8px;
+            max-width: 200px;
+            margin: 0 auto;
+        }
+        
+        .d-btn {
+            background: white;
+            border: 2px solid #cbd5e1;
+            border-radius: 12px;
+            aspect-ratio: 1;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.5rem;
+            color: #475569;
+            box-shadow: 0 4px 0 #cbd5e1;
+            transition: all 0.1s;
+        }
+        
+        .d-btn:active {
+            transform: translateY(4px);
+            box-shadow: none;
+        }
+
+        /* Modal */
+        .modal-overlay {
+            background-color: rgba(0,0,0,0.7);
+            backdrop-filter: blur(4px);
+        }
+
+        @keyframes slideIn {
+            from { transform: translateY(20px); opacity: 0; }
+            to { transform: translateY(0); opacity: 1; }
+        }
+        
+        .animate-slide-in {
+            animation: slideIn 0.3s ease-out forwards;
+        }
+
+        .highlight-text {
+            background-color: #fef3c7;
+            padding: 2px 6px;
+            border-radius: 4px;
+            font-weight: bold;
+            color: #b45309;
+        }
+
+        /* Sparkle Animation for AI Button */
+        @keyframes sparkle {
+            0% { background-position: 0% 50%; }
+            50% { background-position: 100% 50%; }
+            100% { background-position: 0% 50%; }
+        }
+        
+        .ai-btn {
+            background: linear-gradient(270deg, #818cf8, #c084fc, #f472b6);
+            background-size: 200% 200%;
+            animation: sparkle 3s ease infinite;
+        }
+    </style>
+</head>
+<body class="h-screen flex flex-col overflow-hidden">
+
+    <!-- Header -->
+    <header class="bg-indigo-600 text-white p-3 shadow-lg shrink-0 z-30">
+        <div class="max-w-4xl mx-auto flex justify-between items-center">
+            <h1 class="text-xl md:text-2xl font-jua flex items-center gap-2">
+                🛒 마트 탈출: 도형 밀기
+            </h1>
+            <div class="flex items-center gap-4 text-sm md:text-base font-bold">
+                <div class="bg-indigo-800 px-3 py-1 rounded-full">
+                    단계 <span id="current-stage" class="text-yellow-300">1</span>/10
+                </div>
+                <div class="bg-indigo-800 px-3 py-1 rounded-full flex items-center gap-2">
+                    ⏱️ <span id="timer">00:00</span>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="flex-1 flex flex-col md:flex-row max-w-5xl mx-auto w-full p-4 gap-4 overflow-hidden">
+        
+        <!-- Game Area -->
+        <div class="flex-1 flex flex-col items-center justify-center relative">
+            
+            <div class="w-full max-w-[500px] relative">
+                <!-- Board -->
+                <div id="game-board" class="game-board shadow-xl border-4 border-indigo-200">
+                    <!-- Grid Cells (Background) -->
+                    <!-- Cells generated by JS -->
+                    
+                    <!-- Exit Marker -->
+                    <div class="exit-marker shadow-md font-jua">탈출</div>
+
+                    <!-- Pieces will be injected here -->
+                </div>
+            </div>
+
+            <!-- Feedback Area (Educational) -->
+            <div class="mt-4 w-full max-w-[500px] bg-white rounded-xl p-4 shadow-md border-l-8 border-yellow-400">
+                <div class="flex justify-between items-center mb-1">
+                    <p class="text-gray-500 text-xs font-bold">📢 나의 이동 설명하기</p>
+                    <span id="ai-loading" class="text-xs text-purple-600 font-bold hidden animate-pulse">✨ AI 선생님이 생각 중...</span>
+                </div>
+                <p id="move-feedback" class="text-gray-800 font-medium text-lg min-h-[1.75rem]">
+                    장애물을 선택하고 이동시켜 보세요!
+                </p>
+            </div>
+        </div>
+
+        <!-- Controls Area -->
+        <div class="md:w-64 shrink-0 flex flex-col gap-4">
+            
+            <!-- Controls Box -->
+            <div class="bg-white p-4 rounded-xl shadow-md border border-gray-200 flex-1 flex flex-col justify-center">
+                
+                <!-- AI Feature Button -->
+                <button onclick="getAIHint()" id="btn-hint" class="ai-btn w-full mb-4 text-white font-jua text-lg py-3 rounded-xl shadow-md hover:shadow-lg transition-all active:scale-95 flex items-center justify-center gap-2">
+                    <span>✨ 도와줘요 AI!</span>
+                </button>
+
+                <div class="text-center mb-4">
+                    <p class="text-sm text-gray-500 mb-1">키보드 또는 버튼 사용</p>
+                    <div id="control-status" class="font-jua text-indigo-600 text-lg">방향키를 눌러보세요</div>
+                </div>
+
+                <div class="d-pad select-none">
+                    <div></div>
+                    <button class="d-btn" id="btn-up" onclick="handleMove('up')">⬆️</button>
+                    <div></div>
+                    <button class="d-btn" id="btn-left" onclick="handleMove('left')">⬅️</button>
+                    <button class="d-btn" id="btn-down" onclick="handleMove('down')">⬇️</button>
+                    <button class="d-btn" id="btn-right" onclick="handleMove('right')">➡️</button>
+                </div>
+                
+                <div class="mt-6 flex gap-2">
+                    <button onclick="resetLevel()" class="flex-1 bg-gray-100 hover:bg-gray-200 text-gray-700 font-bold py-2 px-4 rounded-lg transition-colors flex items-center justify-center gap-1">
+                        🔄 다시하기
+                    </button>
+                </div>
+            </div>
+
+            <!-- Mini Description -->
+            <div class="bg-blue-50 p-4 rounded-xl text-sm text-blue-800 border border-blue-100 hidden md:block">
+                <h3 class="font-bold mb-2">💡 게임 방법</h3>
+                <ul class="list-disc list-inside space-y-1">
+                    <li>빨간색 <span class="font-bold">내 카트</span>를 오른쪽 탈출구로 내보내세요.</li>
+                    <li>장애물들을 <span class="font-bold">전후좌우</span>로 밀어서 길을 만드세요.</li>
+                    <li>어려울 땐 <span class="font-bold text-purple-600">✨도와줘요 AI</span> 버튼을 눌러보세요!</li>
+                </ul>
+            </div>
+        </div>
+    </main>
+
+    <!-- Modals -->
+    
+    <!-- Start Modal -->
+    <div id="start-modal" class="fixed inset-0 modal-overlay z-50 flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl shadow-2xl p-8 max-w-md w-full text-center animate-slide-in">
+            <div class="text-6xl mb-4">🛒</div>
+            <h2 class="text-3xl font-jua text-indigo-700 mb-2">마트 탈출 준비 완료!</h2>
+            <p class="text-gray-600 mb-6">
+                복잡한 마트 안에서 카트가 꽉 막혔어요.<br>
+                장애물들을 <strong>밀어서</strong> 길을 만들어주세요!<br>
+                <br>
+                <span class="text-sm bg-purple-50 p-2 rounded text-purple-600 border border-purple-100 inline-block">
+                    ✨ <strong>AI 기능 추가!</strong><br>
+                    어려우면 AI 선생님에게 힌트를 물어보세요.
+                </span>
+            </p>
+            <button onclick="startGame()" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-3 px-6 rounded-xl text-xl transition-transform active:scale-95 shadow-lg">
+                게임 시작하기
+            </button>
+        </div>
+    </div>
+
+    <!-- Stage Clear Modal -->
+    <div id="success-modal" class="fixed inset-0 modal-overlay z-50 flex items-center justify-center p-4 hidden">
+        <div class="bg-white rounded-2xl shadow-2xl p-8 max-w-md w-full text-center animate-slide-in">
+            <div class="text-6xl mb-4">🎉</div>
+            <h2 class="text-3xl font-jua text-green-600 mb-2">탈출 성공!</h2>
+            
+            <div class="bg-purple-50 rounded-xl p-4 mb-6 border border-purple-100">
+                <p class="text-xs font-bold text-purple-600 mb-1">✨ AI 선생님의 칭찬 메시지</p>
+                <p id="ai-praise-text" class="text-gray-700 font-medium text-lg min-h-[3rem] flex items-center justify-center">
+                    <span class="animate-pulse">AI가 멋진 칭찬을 준비하고 있어요...</span>
+                </p>
+            </div>
+
+            <p class="text-gray-600 mb-6">
+                <span id="stage-clear-time" class="font-bold text-indigo-600"></span>만에 성공했습니다.
+            </p>
+            
+            <button onclick="nextLevel()" class="w-full bg-green-500 hover:bg-green-600 text-white font-bold py-3 px-6 rounded-xl text-xl transition-transform active:scale-95 shadow-lg">
+                다음 단계로!
+            </button>
+        </div>
+    </div>
+
+    <!-- Game Over / Final Result Modal -->
+    <div id="final-modal" class="fixed inset-0 modal-overlay z-50 flex items-center justify-center p-4 hidden">
+        <div class="bg-white rounded-2xl shadow-2xl p-8 max-w-md w-full text-center animate-slide-in">
+            <div class="text-6xl mb-4">🏆</div>
+            <h2 class="text-3xl font-jua text-indigo-700 mb-2">모든 단계 클리어!</h2>
+            <div class="py-4">
+                <p class="text-gray-500 mb-2">총 걸린 시간</p>
+                <div id="total-time" class="text-4xl font-bold text-indigo-600 font-mono mb-6">00:00</div>
+                <div class="space-y-2 text-left bg-gray-50 p-4 rounded-xl text-sm">
+                    <p>✅ 평면도형 밀기 개념 완전 정복!</p>
+                    <p>✅ AI와 함께하는 문제 해결 완료</p>
+                </div>
+            </div>
+            <button onclick="location.reload()" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-3 px-6 rounded-xl text-xl transition-transform active:scale-95 shadow-lg mt-4">
+                처음부터 다시하기
+            </button>
+        </div>
+    </div>
+
+    <script>
+        /**
+         * Gemini API Configuration
+         */
+        const apiKey = ""; // API Key will be injected by the environment
+
+        /**
+         * Game Configuration and State
+         */
+        const GRID_SIZE = 6;
+        let currentStageIndex = 0;
+        let selectedPieceId = null;
+        let startTime = 0;
+        let timerInterval = null;
+        let stageTime = 0;
+        let totalTime = 0;
+        let isGameActive = false;
+        let isAiThinking = false;
+
+        // Stage Data
+        const stages = [
+            // Stage 1: Very Easy
+            {
+                pieces: [
+                    { id: 'target', x: 1, y: 2, w: 2, h: 1, type: 'target', label: '🛒' },
+                    { id: 'obs1', x: 4, y: 2, w: 1, h: 2, type: 'vertical', label: '📦' }
+                ]
+            },
+            // Stage 2
+            {
+                pieces: [
+                    { id: 'target', x: 0, y: 2, w: 2, h: 1, type: 'target', label: '🛒' },
+                    { id: 'obs1', x: 3, y: 1, w: 1, h: 3, type: 'vertical', label: '🥛' },
+                    { id: 'obs2', x: 2, y: 4, w: 2, h: 1, type: 'horizontal', label: '📦' }
+                ]
+            },
+            // Stage 3
+            {
+                pieces: [
+                    { id: 'target', x: 1, y: 2, w: 2, h: 1, type: 'target', label: '🛒' },
+                    { id: 'obs1', x: 3, y: 0, w: 1, h: 3, type: 'vertical', label: '🥫' },
+                    { id: 'obs2', x: 4, y: 2, w: 2, h: 1, type: 'horizontal', label: '🧼' },
+                    { id: 'obs3', x: 0, y: 3, w: 3, h: 1, type: 'horizontal', label: '📦' }
+                ]
+            },
+            // Stage 4
+            {
+                pieces: [
+                    { id: 'target', x: 0, y: 2, w: 2, h: 1, type: 'target', label: '🛒' },
+                    { id: 'obs1', x: 2, y: 0, w: 1, h: 3, type: 'vertical', label: '🥦' },
+                    { id: 'obs2', x: 2, y: 3, w: 2, h: 1, type: 'horizontal', label: '🍎' },
+                    { id: 'obs3', x: 5, y: 1, w: 1, h: 3, type: 'vertical', label: '🥛' }
+                ]
+            },
+            // Stage 5
+            {
+                pieces: [
+                    { id: 'target', x: 1, y: 2, w: 2, h: 1, type: 'target', label: '🛒' },
+                    { id: 'obs1', x: 3, y: 1, w: 1, h: 2, type: 'vertical', label: '📦' },
+                    { id: 'obs2', x: 4, y: 3, w: 1, h: 2, type: 'vertical', label: '🥫' },
+                    { id: 'obs3', x: 0, y: 0, w: 3, h: 1, type: 'horizontal', label: '🧼' },
+                    { id: 'obs4', x: 1, y: 4, w: 2, h: 1, type: 'horizontal', label: '🧹' }
+                ]
+            },
+            // Stage 6
+            {
+                pieces: [
+                    { id: 'target', x: 0, y: 2, w: 2, h: 1, type: 'target', label: '🛒' },
+                    { id: 'obs1', x: 2, y: 1, w: 1, h: 2, type: 'vertical', label: '🥫' },
+                    { id: 'obs2', x: 3, y: 1, w: 2, h: 1, type: 'horizontal', label: '📦' },
+                    { id: 'obs3', x: 3, y: 2, w: 1, h: 2, type: 'vertical', label: '🥛' },
+                    { id: 'obs4', x: 4, y: 3, w: 2, h: 1, type: 'horizontal', label: '🍎' }
+                ]
+            },
+            // Stage 7
+            {
+                pieces: [
+                    { id: 'target', x: 0, y: 2, w: 2, h: 1, type: 'target', label: '🛒' },
+                    { id: 'obs1', x: 2, y: 0, w: 1, h: 3, type: 'vertical', label: '🧱' },
+                    { id: 'obs2', x: 3, y: 0, w: 1, h: 3, type: 'vertical', label: '🧱' },
+                    { id: 'obs3', x: 2, y: 3, w: 2, h: 1, type: 'horizontal', label: '📦' },
+                    { id: 'obs4', x: 4, y: 3, w: 1, h: 2, type: 'vertical', label: '🥦' }
+                ]
+            },
+            // Stage 8
+            {
+                pieces: [
+                    { id: 'target', x: 1, y: 2, w: 2, h: 1, type: 'target', label: '🛒' },
+                    { id: 'obs1', x: 3, y: 1, w: 2, h: 1, type: 'horizontal', label: '🧼' },
+                    { id: 'obs2', x: 3, y: 2, w: 1, h: 2, type: 'vertical', label: '🥛' },
+                    { id: 'obs3', x: 0, y: 4, w: 3, h: 1, type: 'horizontal', label: '🧹' },
+                    { id: 'obs4', x: 5, y: 0, w: 1, h: 3, type: 'vertical', label: '🥫' },
+                    { id: 'obs5', x: 0, y: 0, w: 2, h: 2, type: 'box', label: '🎁' }
+                ]
+            },
+            // Stage 9
+            {
+                pieces: [
+                    { id: 'target', x: 0, y: 2, w: 2, h: 1, type: 'target', label: '🛒' },
+                    { id: 'obs1', x: 2, y: 0, w: 1, h: 2, type: 'vertical', label: '📦' },
+                    { id: 'obs2', x: 2, y: 2, w: 1, h: 2, type: 'vertical', label: '📦' },
+                    { id: 'obs3', x: 3, y: 1, w: 2, h: 1, type: 'horizontal', label: '🥫' },
+                    { id: 'obs4', x: 3, y: 3, w: 2, h: 1, type: 'horizontal', label: '🍎' },
+                    { id: 'obs5', x: 5, y: 0, w: 1, h: 4, type: 'vertical', label: '🧹' }
+                ]
+            },
+            // Stage 10
+            {
+                pieces: [
+                    { id: 'target', x: 0, y: 2, w: 2, h: 1, type: 'target', label: '🛒' },
+                    { id: 'obs1', x: 2, y: 1, w: 1, h: 3, type: 'vertical', label: '🥛' },
+                    { id: 'obs2', x: 3, y: 1, w: 2, h: 1, type: 'horizontal', label: '📦' },
+                    { id: 'obs3', x: 3, y: 2, w: 1, h: 2, type: 'vertical', label: '🥦' },
+                    { id: 'obs4', x: 4, y: 3, w: 2, h: 1, type: 'horizontal', label: '🧼' },
+                    { id: 'obs5', x: 0, y: 0, w: 2, h: 1, type: 'horizontal', label: '🧱' },
+                    { id: 'obs6', x: 0, y: 5, w: 3, h: 1, type: 'horizontal', label: '🧱' },
+                    { id: 'obs7', x: 5, y: 0, w: 1, h: 2, type: 'vertical', label: '🥫' }
+                ]
+            }
+        ];
+
+        let currentPieces = [];
+
+        /**
+         * Initialization & Logic
+         */
+        function initGame() {
+            createBackgroundGrid();
+            document.addEventListener('keydown', handleKeyDown);
+        }
+
+        function createBackgroundGrid() {
+            const board = document.getElementById('game-board');
+            for (let i = 0; i < 36; i++) {
+                const cell = document.createElement('div');
+                cell.className = 'board-cell';
+                board.appendChild(cell);
+            }
+        }
+
+        function startGame() {
+            document.getElementById('start-modal').classList.add('hidden');
+            loadStage(0);
+        }
+
+        function loadStage(index) {
+            currentStageIndex = index;
+            isGameActive = true;
+            selectedPieceId = null;
+            
+            // Deep copy pieces
+            currentPieces = JSON.parse(JSON.stringify(stages[index].pieces));
+            
+            // UI Updates
+            document.getElementById('current-stage').innerText = index + 1;
+            document.getElementById('move-feedback').innerHTML = "장애물을 선택하고 이동시켜 보세요!";
+            document.getElementById('ai-loading').classList.add('hidden');
+            
+            renderPieces();
+            resetTimer();
+            startTimer();
+        }
+
+        function renderPieces() {
+            const board = document.getElementById('game-board');
+            const oldPieces = board.querySelectorAll('.piece');
+            oldPieces.forEach(p => p.remove());
+
+            currentPieces.forEach(piece => {
+                const el = document.createElement('div');
+                el.className = `piece ${piece.type === 'target' ? 'target-piece' : 'obstacle-piece'} ${piece.type}`;
+                if (piece.id === selectedPieceId) el.classList.add('selected');
+                
+                updatePiecePosition(el, piece);
+                
+                el.innerText = piece.label || '';
+                el.onclick = (e) => {
+                    e.stopPropagation();
+                    selectPiece(piece.id);
+                };
+                
+                el.id = `piece-${piece.id}`;
+                board.appendChild(el);
+            });
+        }
+
+        function updatePiecePosition(element, piece) {
+            element.style.left = `calc(${piece.x * 16.666}% + 4px)`;
+            element.style.top = `calc(${piece.y * 16.666}% + 4px)`;
+            element.style.width = `calc(${piece.w * 16.666}% - 8px)`;
+            element.style.height = `calc(${piece.h * 16.666}% - 8px)`;
+        }
+
+        function selectPiece(id) {
+            if (!isGameActive) return;
+            selectedPieceId = id;
+            
+            document.querySelectorAll('.piece').forEach(p => p.classList.remove('selected'));
+            const el = document.getElementById(`piece-${id}`);
+            if (el) el.classList.add('selected');
+
+            const piece = currentPieces.find(p => p.id === id);
+            const name = piece.type === 'target' ? '내 카트' : (piece.label + ' 장애물');
+            document.getElementById('control-status').innerText = `${name} 선택됨`;
+            document.getElementById('move-feedback').innerHTML = `<span class='highlight-text'>${name}</span>을(를) 선택했습니다. 방향키로 밀어보세요.`;
+        }
+
+        function handleKeyDown(e) {
+            if (!isGameActive || !selectedPieceId) return;
+
+            switch(e.key) {
+                case 'ArrowUp': handleMove('up'); break;
+                case 'ArrowDown': handleMove('down'); break;
+                case 'ArrowLeft': handleMove('left'); break;
+                case 'ArrowRight': handleMove('right'); break;
+            }
+        }
+
+        function handleMove(direction) {
+            if (!isGameActive || !selectedPieceId) {
+                if(!selectedPieceId) {
+                    const status = document.getElementById('control-status');
+                    status.classList.add('text-red-500');
+                    status.innerText = "먼저 물체를 선택하세요!";
+                    setTimeout(() => status.classList.remove('text-red-500'), 500);
+                }
+                return;
+            }
+
+            const pieceIndex = currentPieces.findIndex(p => p.id === selectedPieceId);
+            const piece = currentPieces[pieceIndex];
+            
+            let newX = piece.x;
+            let newY = piece.y;
+            let dirText = "";
+
+            if (direction === 'up') { newY--; dirText = "위쪽"; }
+            if (direction === 'down') { newY++; dirText = "아래쪽"; }
+            if (direction === 'left') { newX--; dirText = "왼쪽"; }
+            if (direction === 'right') { newX++; dirText = "오른쪽"; }
+
+            if (newX < 0 || newY < 0 || newX + piece.w > GRID_SIZE || newY + piece.h > GRID_SIZE) {
+                if (piece.type === 'target' && direction === 'right' && newX + piece.w > GRID_SIZE) {
+                    if (piece.y === 2) {
+                         movePieceVisual(piece.id, 6, piece.y);
+                         finishStage();
+                         return;
+                    }
+                }
+                return;
+            }
+
+            if (checkCollision(piece.id, newX, newY, piece.w, piece.h)) {
+                return;
+            }
+
+            piece.x = newX;
+            piece.y = newY;
+            
+            const el = document.getElementById(`piece-${piece.id}`);
+            updatePiecePosition(el, piece);
+
+            const name = piece.type === 'target' ? '내 카트' : (piece.label + ' 장애물');
+            document.getElementById('move-feedback').innerHTML = 
+                `<span class='highlight-text'>${name}</span>을(를) <span class='highlight-text'>${dirText}</span>으로 <span class='highlight-text'>1칸</span> 밀었습니다.`;
+        }
+
+        function movePieceVisual(id, x, y) {
+             const el = document.getElementById(`piece-${id}`);
+             el.style.left = `calc(${x * 16.666}% + 4px)`;
+             el.style.top = `calc(${y * 16.666}% + 4px)`;
+        }
+
+        function checkCollision(id, x, y, w, h) {
+            for (let other of currentPieces) {
+                if (other.id === id) continue;
+                if (x < other.x + other.w && x + w > other.x && y < other.y + other.h && y + h > other.y) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        function resetLevel() {
+            loadStage(currentStageIndex);
+        }
+
+        async function finishStage() {
+            isGameActive = false;
+            clearInterval(timerInterval);
+            totalTime += stageTime;
+            
+            document.getElementById('stage-clear-time').innerText = formatTime(stageTime);
+            document.getElementById('success-modal').classList.remove('hidden');
+            
+            // Call AI for Praise
+            await getAIPraise();
+        }
+
+        function nextLevel() {
+            document.getElementById('success-modal').classList.add('hidden');
+            if (currentStageIndex + 1 < stages.length) {
+                loadStage(currentStageIndex + 1);
+            } else {
+                showFinalResults();
+            }
+        }
+
+        function showFinalResults() {
+            document.getElementById('total-time').innerText = formatTime(totalTime);
+            document.getElementById('final-modal').classList.remove('hidden');
+        }
+
+        function startTimer() {
+            stageTime = 0;
+            updateTimerDisplay();
+            if (timerInterval) clearInterval(timerInterval);
+            timerInterval = setInterval(() => {
+                stageTime++;
+                updateTimerDisplay();
+            }, 1000);
+        }
+
+        function resetTimer() {
+            if (timerInterval) clearInterval(timerInterval);
+            stageTime = 0;
+            updateTimerDisplay();
+        }
+
+        function updateTimerDisplay() {
+            document.getElementById('timer').innerText = formatTime(stageTime);
+        }
+
+        function formatTime(seconds) {
+            const m = Math.floor(seconds / 60).toString().padStart(2, '0');
+            const s = (seconds % 60).toString().padStart(2, '0');
+            return `${m}:${s}`;
+        }
+
+        /**
+         * ✨ GEMINI AI INTEGRATION ✨
+         */
+        
+        async function callGeminiAPI(userPrompt) {
+            if (!apiKey) {
+                console.warn("API Key is missing.");
+                return "API 키가 설정되지 않았습니다.";
+            }
+
+            try {
+                const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${apiKey}`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        contents: [{ parts: [{ text: userPrompt }] }]
+                    })
+                });
+
+                if (!response.ok) throw new Error('Network response was not ok');
+                
+                const data = await response.json();
+                return data.candidates[0].content.parts[0].text;
+            } catch (error) {
+                console.error('AI Error:', error);
+                return "AI 선생님이 잠시 쉬고 있어요. 다시 시도해주세요!";
+            }
+        }
+
+        async function getAIHint() {
+            if (isAiThinking || !isGameActive) return;
+            
+            const btn = document.getElementById('btn-hint');
+            const feedbackBox = document.getElementById('move-feedback');
+            const loadingIndicator = document.getElementById('ai-loading');
+
+            isAiThinking = true;
+            btn.disabled = true;
+            btn.classList.add('opacity-75');
+            loadingIndicator.classList.remove('hidden');
+            feedbackBox.innerHTML = "<span class='text-purple-500'>AI 선생님이 보드를 살펴보고 있어요...</span>";
+
+            // Construct Prompt
+            const prompt = `
+                당신은 초등학교 4학년 수학 선생님입니다. 학생이 '러시아워'와 유사한 평면도형 밀기 게임을 하고 있습니다.
+                목표: 빨간색 카트('id: target')를 오른쪽 끝(x=6, y=2)으로 이동시키는 것입니다.
+                격자 크기: 6x6 (x:0~5, y:0~5).
+                
+                현재 보드 상태(JSON):
+                ${JSON.stringify(currentPieces)}
+                
+                규칙:
+                1. 장애물은 상하좌우로 이동 가능합니다.
+                2. 다른 장애물이나 벽을 통과할 수 없습니다.
+                
+                요청:
+                학생이 목표에 도달하기 위해 지금 당장 움직여야 할 가장 좋은 수 1가지를 찾아주세요.
+                답변 형식:
+                - 한국어로 대답하세요.
+                - 초등학생에게 말하듯이 아주 친절하고 부드러운 말투(해요체)를 사용하세요.
+                - 장애물의 'label'(이모지)이나 이름을 언급해서 정확히 지시해주세요.
+                - 예시: "내 카트 앞을 막고 있는 우유(🥛)를 위로 한 칸 올려볼까요?"
+                - 2문장 이내로 짧게 해주세요.
+            `;
+
+            const result = await callGeminiAPI(prompt);
+            
+            feedbackBox.innerHTML = `<span class="font-bold text-purple-600">✨ AI 선생님:</span> ${result}`;
+            
+            isAiThinking = false;
+            btn.disabled = false;
+            btn.classList.remove('opacity-75');
+            loadingIndicator.classList.add('hidden');
+        }
+
+        async function getAIPraise() {
+            const praiseBox = document.getElementById('ai-praise-text');
+            praiseBox.innerHTML = "<span class='animate-pulse text-purple-500'>AI가 멋진 칭찬을 생각 중이에요...</span>";
+
+            const prompt = `
+                상황: 초등학교 4학년 학생이 퍼즐 게임 ${currentStageIndex + 1}단계를 클리어했습니다!
+                걸린 시간: ${stageTime}초.
+                난이도: 총 10단계 중 ${currentStageIndex + 1}번째 단계.
+                
+                요청:
+                이 학생에게 해줄 창의적이고 격려가 되는 축하 멘트를 한국어로 1문장 작성해주세요.
+                단순한 "잘했어요"보다는, "우유와 상자를 요리조리 잘 피했네요!" 처럼 상황을 상상하게 만드는 멘트가 좋습니다.
+                신나는 이모지를 2개 정도 포함해주세요.
+            `;
+
+            const result = await callGeminiAPI(prompt);
+            praiseBox.innerText = result;
+        }
+
+        // Init
+        initGame();
+
+    </script>
+</body>
+</html>
